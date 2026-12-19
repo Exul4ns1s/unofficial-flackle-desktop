@@ -202,19 +202,18 @@ fn nav_allowed(url: &url::Url) -> bool {
     }
 }
 
-/// Camera and microphone (calls) and notifications are allowed for flackle.com, like WebView2
-/// on Windows. Screen share (`DisplayCapture`) is left to Chromium's own picker: an `Allow`
-/// there would hand over the whole desktop with no picker. Everything else keeps CEF's
-/// default handling.
-fn permission(webview: tauri::Webview, kind: PermissionKind) -> PermissionResponse {
-    let trusted = webview
-        .url()
-        .ok()
-        .map_or(false, |u| u.scheme() == "https" && nav_allowed(&u));
+/// Camera and microphone (calls) and notifications are allowed, like WebView2 on Windows.
+/// Screen share (`DisplayCapture`) is left to Chromium's own picker: an `Allow` there would
+/// hand over the whole desktop with no picker. Everything else keeps CEF's default handling.
+///
+/// This runs on CEF's UI thread, so it must not call back into the webview: `webview.url()`
+/// here waits on that same thread and deadlocks the app the moment a call asks for the mic.
+/// Origin checks aren't needed: `on_navigation` keeps the window on flackle.com (plus the
+/// Cloudflare captcha and YouTube embeds), and flackle.com's Permissions-Policy limits
+/// camera and microphone to its own origin.
+fn permission(_webview: tauri::Webview, kind: PermissionKind) -> PermissionResponse {
     match kind {
-        PermissionKind::Camera | PermissionKind::Microphone | PermissionKind::Notifications
-            if trusted =>
-        {
+        PermissionKind::Camera | PermissionKind::Microphone | PermissionKind::Notifications => {
             PermissionResponse::Allow
         }
         _ => PermissionResponse::Default,
