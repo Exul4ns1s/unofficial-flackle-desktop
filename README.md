@@ -78,12 +78,39 @@ Older releases (Ubuntu 20.04, Debian 11) ship only WebKitGTK 4.0 and aren't supp
 > only compares key codes against your push-to-talk binding and never logs or stores keystrokes,
 > but only do this if you're comfortable with that trade-off.
 
+## Voice and video calls (E2EE)
+
+> **Calls don't work in the current release (v0.1.0).** You'll see *"E2EE calls are
+> unavailable on this device."* For now, make calls from flackle.com in Firefox or Chromium.
+
+Flackle's calls are end-to-end encrypted. The engine needs WebRTC (`RTCPeerConnection`) plus a
+way to encrypt media before it's sent (`RTCRtpScriptTransform` or `createEncodedStreams`).
+WebKitGTK, the engine Tauri uses on Linux, is built without WebRTC on nixpkgs and most distros.
+
+Two fixes are being tried:
+
+| | Approach | Status |
+|---|---|---|
+| **A** | **Chromium engine** (Tauri 3 alpha + [`tauri-runtime-cef`](https://crates.io/crates/tauri-runtime-cef)), on the [`cef` branch](https://github.com/Exul4ns1s/unofficial-flackle-desktop/tree/cef) | Builds and runs. All E2EE APIs are present and flackle.com reaches the desktop commands. **A real call hasn't been tested yet.** Bigger download (~150–200 MB), alpha software |
+| **B** | **WebKitGTK compiled with WebRTC** (GStreamer backend), the `webrtc` package in `flake.nix` | Compiling (WebKit from source takes hours). Untested; WebKitGTK's WebRTC is still experimental |
+
+**Try A (Nix):**
+
+```sh
+git clone -b cef https://github.com/Exul4ns1s/unofficial-flackle-desktop flackle-cef
+cd flackle-cef
+nix develop .#cef -c cargo build --release
+nix develop .#cef -c ./target/release/flackle
+```
+
+Chromium keeps its own profile, so you'll need to log in again. Screen sharing shows Chromium's
+picker so you choose what to share.
+
+**Try B (Nix, compiles WebKit, takes hours):** `nix develop .#webrtc -c cargo run --release`
+
 ## Known limitations
 
-- **Voice/video calls and screen share depend on your distro's WebKitGTK.** nixpkgs builds it
-  without WebRTC (`ENABLE_EXPERIMENTAL_FEATURES=OFF`), so `RTCPeerConnection` doesn't exist, and
-  most other distros' builds don't include it either. Use flackle.com in Firefox or Chromium for
-  calls, or build WebKitGTK with `-DENABLE_WEB_RTC=ON`.
+- **No calls in the release build:** see [Voice and video calls](#voice-and-video-calls-e2ee).
 - The logged-in part of flackle.com isn't publicly downloadable, so the argument names for the
   push-to-talk, unread-badge and idle commands were inferred from the Windows binary. The
   commands accept several likely variants.
