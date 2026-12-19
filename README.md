@@ -13,6 +13,19 @@ official Flackle app. It isn't affiliated with or endorsed by Flackle or Folkwar
 > **Tested on:** NixOS with Hyprland (Wayland). Other desktops and distros should work but
 > haven't been tested. See [Linux compatibility](#linux-compatibility) for what to expect on yours.
 
+## Two editions
+
+Download from the [releases page](https://github.com/Exul4ns1s/unofficial-flackle-desktop/releases).
+
+| | **WebKit edition** (`vX.Y.Z`) | **Chromium edition** (`vX.Y.Z-chromium`) |
+|---|---|---|
+| Voice/video calls, screen share | ❌ | ✅ |
+| Memory use | ~540 MB | ~700 MB |
+| Download | ~10 MB | ~150–200 MB |
+
+Everything else (chat, notifications, tray, push-to-talk) is the same. **Not sure which to pick?
+Read [Choosing an edition](docs/choosing-an-edition.md).**
+
 ## How it works
 
 The official Windows client (`Flackle_0.2.9_x64-setup.exe`) is a thin Tauri 2 app: it opens
@@ -80,21 +93,13 @@ Older releases (Ubuntu 20.04, Debian 11) ship only WebKitGTK 4.0 and aren't supp
 
 ## Voice and video calls (E2EE)
 
-> **Calls don't work in the current release (v0.1.0).** You'll see *"E2EE calls are
-> unavailable on this device."* For now, make calls from flackle.com in Firefox or Chromium.
+> **Calls and screen share work in the Chromium edition only.** The WebKit edition shows
+> *"E2EE calls are unavailable on this device."* See
+> [why calls only work in the Chromium edition](docs/choosing-an-edition.md#why-calls-only-work-in-the-chromium-edition).
 
-Flackle's calls are end-to-end encrypted. The engine needs WebRTC (`RTCPeerConnection`) plus a
-way to encrypt media before it's sent (`RTCRtpScriptTransform` or `createEncodedStreams`).
-WebKitGTK, the engine Tauri uses on Linux, is built without WebRTC on nixpkgs and most distros.
-
-Two fixes are being tried:
-
-| | Approach | Status |
-|---|---|---|
-| **A** | **Chromium engine** (Tauri 3 alpha + [`tauri-runtime-cef`](https://crates.io/crates/tauri-runtime-cef)), on the [`cef` branch](https://github.com/Exul4ns1s/unofficial-flackle-desktop/tree/cef) | Builds and runs. All E2EE APIs are present and flackle.com reaches the desktop commands. **A real call hasn't been tested yet.** Bigger download (~150–200 MB), alpha software |
-| **B** | **WebKitGTK compiled with WebRTC** (GStreamer backend), the `webrtc` package in `flake.nix` | Compiling (WebKit from source takes hours). Untested; WebKitGTK's WebRTC is still experimental |
-
-**Try A (Nix):**
+The Chromium edition lives on the [`cef` branch](https://github.com/Exul4ns1s/unofficial-flackle-desktop/tree/cef)
+(Tauri 3 alpha + [`tauri-runtime-cef`](https://crates.io/crates/tauri-runtime-cef)). To build it
+yourself with Nix:
 
 ```sh
 git clone -b cef https://github.com/Exul4ns1s/unofficial-flackle-desktop flackle-cef
@@ -103,14 +108,13 @@ nix develop .#cef -c cargo build --release
 nix develop .#cef -c ./target/release/flackle
 ```
 
-Chromium keeps its own profile, so you'll need to log in again. Screen sharing shows Chromium's
-picker so you choose what to share.
-
-**Try B (Nix, compiles WebKit, takes hours):** `nix develop .#webrtc -c cargo run --release`
+**Experimental:** `flake.nix` also has a `webrtc` package that compiles WebKitGTK with WebRTC
+turned on, which may make calls work in the WebKit edition. It takes hours to build:
+`nix develop .#webrtc -c cargo run --release`.
 
 ## Known limitations
 
-- **No calls in the release build:** see [Voice and video calls](#voice-and-video-calls-e2ee).
+- **No calls in the WebKit edition:** see [Voice and video calls](#voice-and-video-calls-e2ee).
 - The logged-in part of flackle.com isn't publicly downloadable, so the argument names for the
   push-to-talk, unread-badge and idle commands were inferred from the Windows binary. The
   commands accept several likely variants.
