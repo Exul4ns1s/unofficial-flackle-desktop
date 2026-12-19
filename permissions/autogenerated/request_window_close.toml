@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-request-window-close"
+description = "Enables the request_window_close command without any pre-configured scope."
+commands.allow = ["request_window_close"]
+
+[[permission]]
+identifier = "deny-request-window-close"
+description = "Denies the request_window_close command without any pre-configured scope."
+commands.deny = ["request_window_close"]

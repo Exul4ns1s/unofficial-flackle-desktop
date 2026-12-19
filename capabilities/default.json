@@ -1,0 +1,36 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "flackle-remote",
+  "description": "Lets the flackle.com web app call the desktop commands, like the Windows client.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://flackle.com/*"]
+  },
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-unminimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-hide",
+    "core:window:allow-show",
+    "core:window:allow-set-focus",
+    "core:webview:allow-set-webview-zoom",
+    "opener:default",
+    "notification:default",
+    "allow-arm-screenshare-bar-hider",
+    "allow-get-app-settings",
+    "allow-main-window-hidden",
+    "allow-prepare-notification-icon",
+    "allow-register-ptt-mouse",
+    "allow-register-ptt-shortcut",
+    "allow-request-window-close",
+    "allow-send-desktop-notification",
+    "allow-set-close-to-tray",
+    "allow-set-open-on-startup",
+    "allow-set-unread-badge",
+    "allow-system-idle-seconds",
+    "allow-unregister-ptt-mouse",
+    "allow-unregister-ptt-shortcut"
+  ]
+}
