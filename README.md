@@ -2,8 +2,12 @@
 
 This is unofficial and made completely by Claude.
 
-A Linux desktop client for [Flackle](https://flackle.com), written in Rust with [Tauri 2](https://tauri.app).
-It isn't affiliated with or endorsed by Flackle or Folkward LLC.
+A desktop client for [Flackle](https://flackle.com) **made specifically for Linux**, written in
+Rust with [Tauri 2](https://tauri.app). It doesn't support Windows or macOS; on those, use the
+official Flackle app. It isn't affiliated with or endorsed by Flackle or Folkward LLC.
+
+> **Tested on:** NixOS with Hyprland (Wayland). Other desktops and distros should work but
+> haven't been tested. See [Linux compatibility](#linux-compatibility) for what to expect on yours.
 
 ## How it works
 
@@ -25,11 +29,57 @@ There's no reverse-engineered chat API: everything you see is the real flackle.c
 | Screen-share bar hider | Not needed on Linux (does nothing) |
 | Auto-updater | Not included, since the official feed only ships Windows builds |
 
+## Linux compatibility
+
+### By desktop
+
+| | GNOME | KDE Plasma | Hyprland, Sway, other tiling WMs | XFCE, Cinnamon, MATE, other X11 desktops |
+|---|---|---|---|---|
+| App opens and loads Flackle | Should work | Should work | ✅ Tested on Hyprland | Should work |
+| Tray icon and unread badge | Needs the [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/) | ✅ Built in | Needs a tray bar (e.g. waybar's `tray` module) | ✅ Built in |
+| Push-to-talk and idle detection | Needs the `input` group | Needs the `input` group | Needs the `input` group | Needs the `input` group |
+| Open on startup | ✅ | ✅ | ❌ Add `exec-once = flackle --minimized` (Hyprland) or `exec flackle --minimized` (Sway) | ✅ |
+| Window look | Custom title bar, no native border | Custom title bar, no native border | Fine (tiling WMs don't draw borders anyway) | Custom title bar, no native border |
+| Notifications | ✅ | ✅ | Needs a notification daemon (mako, dunst, swaync) | ✅ |
+
+> **GNOME users:** GNOME hides tray icons by default. Without the AppIndicator extension you
+> won't see the tray icon, and with **Close to tray** on, closing the window hides Flackle with
+> no way to reopen it except launching it again. Install the extension or turn off Close to tray
+> in Flackle's settings.
+
+> **Tiling WM users (Hyprland, Sway, i3, ...):** if the page shows only the footer ("© Folkward
+> LLC"), your session has no xsettings daemon. The app works around this automatically by
+> forcing 96 DPI. Please open an issue if you still see it.
+
+> **Wayland vs X11:** both work. Global push-to-talk deliberately bypasses the display server
+> and reads `/dev/input` directly, because Wayland doesn't let apps grab global hotkeys.
+
+### By distro
+
+| Distro | How to install | Notes |
+|---|---|---|
+| NixOS / any distro with Nix | `nix profile install github:Exul4ns1s/unofficial-flackle-desktop` | Easiest path; the flake pulls in every dependency |
+| Arch / Manjaro / EndeavourOS | Build from source (below) | `sudo pacman -S rust webkit2gtk-4.1 libayatana-appindicator gst-plugins-good gst-plugins-bad` |
+| Fedora | Build from source (below) | `sudo dnf install rust cargo webkit2gtk4.1-devel libayatana-appindicator-gtk3-devel openssl-devel gstreamer1-plugins-good gstreamer1-plugins-bad-free` |
+| Ubuntu 22.04+ / Debian 12+ / Mint / Pop!_OS | Build from source (below) | `sudo apt install build-essential libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libssl-dev gstreamer1.0-plugins-good gstreamer1.0-plugins-bad` plus Rust from [rustup.rs](https://rustup.rs) |
+| Flatpak / Snap | Not packaged | Sandboxing would block `/dev/input`, so push-to-talk wouldn't work |
+
+Older releases (Ubuntu 20.04, Debian 11) ship only WebKitGTK 4.0 and aren't supported.
+
+> **Push-to-talk on any distro:** add yourself to the `input` group, then log out and back in.
+> - NixOS: `users.users.<you>.extraGroups = [ "input" ];`
+> - Everything else: `sudo usermod -aG input $USER`
+>
+> Being in `input` lets any program you run read keyboard and mouse input system-wide. This app
+> only compares key codes against your push-to-talk binding and never logs or stores keystrokes,
+> but only do this if you're comfortable with that trade-off.
+
 ## Known limitations
 
-- **No voice/video calls or screen share on stock NixOS.** nixpkgs builds WebKitGTK without
-  WebRTC (`ENABLE_EXPERIMENTAL_FEATURES=OFF`), so `RTCPeerConnection` doesn't exist. Use
-  flackle.com in Firefox or Chromium for calls, or build WebKitGTK with `-DENABLE_WEB_RTC=ON`.
+- **Voice/video calls and screen share depend on your distro's WebKitGTK.** nixpkgs builds it
+  without WebRTC (`ENABLE_EXPERIMENTAL_FEATURES=OFF`), so `RTCPeerConnection` doesn't exist, and
+  most other distros' builds don't include it either. Use flackle.com in Firefox or Chromium for
+  calls, or build WebKitGTK with `-DENABLE_WEB_RTC=ON`.
 - The logged-in part of flackle.com isn't publicly downloadable, so the argument names for the
   push-to-talk, unread-badge and idle commands were inferred from the Windows binary. The
   commands accept several likely variants.
@@ -52,14 +102,26 @@ Install it so it appears in your app launcher:
 nix profile install .
 ```
 
-Push-to-talk and idle detection need read access to input devices:
+## Build from source (non-Nix distros)
 
-```nix
-users.users.<you>.extraGroups = [ "input" ];
+Install your distro's packages from [By distro](#by-distro), then:
+
+```sh
+git clone https://github.com/Exul4ns1s/unofficial-flackle-desktop
+cd unofficial-flackle-desktop
+cargo build --release
+./target/release/flackle
 ```
 
-Other distros need Rust, `webkit2gtk-4.1`, `libsoup-3.0`, `gtk3`, `libayatana-appindicator`
-and GStreamer plugins; then `cargo build --release`.
+To add it to your app menu:
+
+```sh
+install -Dm755 target/release/flackle ~/.local/bin/flackle
+install -Dm644 icons/badges/icon-0.png ~/.local/share/icons/hicolor/64x64/apps/flackle.png
+install -Dm644 flackle.desktop ~/.local/share/applications/flackle.desktop
+```
+
+(`~/.local/bin` must be on your `PATH`.)
 
 ## Debugging
 
