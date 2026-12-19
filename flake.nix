@@ -72,7 +72,9 @@
         pkgs.mkShell {
           nativeBuildInputs = with pkgs; [ pkg-config cargo rustc rustfmt clippy cmake ninja python3 ];
           buildInputs = cefLibs;
-          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath cefLibs;
+          # /run/opengl-driver/lib holds NixOS's GPU drivers (NVIDIA, Mesa). Without it Chromium
+          # falls back to software rendering, which makes the app very slow.
+          LD_LIBRARY_PATH = "/run/opengl-driver/lib:" + pkgs.lib.makeLibraryPath cefLibs;
         };
       };
     };
