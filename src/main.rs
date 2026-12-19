@@ -229,6 +229,49 @@ fn main() {
     } else {
         tauri_runtime_cef::DevToolsPolicy::Disallowed
     });
+    // Screen share on Wayland: Chromium shows its own picker and then the xdg-desktop-portal
+    // dialog, which is where the screen/window is really chosen. Skip Chromium's picker there.
+    // Not on X11: without a portal, this switch would share the whole screen with no prompt.
+    // FLACKLE_CHROMIUM_PICKER=1 keeps Chromium's picker.
+    let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some()
+        || std::env::var("XDG_SESSION_TYPE").map_or(false, |t| t == "wayland");
+    let cef = if wayland && std::env::var_os("FLACKLE_CHROMIUM_PICKER").is_none() {
+        cef.command_line_arg("use-fake-ui-for-media-stream", None::<String>)
+    } else {
+        cef
+    };
+    // Memory: the app only ever shows flackle.com, so drop Chromium features that cost RAM
+    // without helping here. FLACKLE_NO_TRIM=1 turns this off for comparison;
+    // FLACKLE_LOW_END=1 additionally tries Chromium's low-end device mode.
+    let cef = if std::env::var_os("FLACKLE_NO_TRIM").is_none() {
+        cef.safe_browsing(false)
+            .disable_features([
+                "SpareRendererForSitePerProcess", // an idle renderer kept warm for new pages
+                "BackForwardCache",               // previous pages kept alive in memory
+                "Translate",
+                "OptimizationHints",
+                "MediaRouter",                    // Cast discovery
+                "AutofillServerCommunication",
+            ])
+    } else {
+        cef
+    };
+    let cef = if std::env::var_os("FLACKLE_LOW_END").is_some() {
+        cef.command_line_arg("enable-low-end-device-mode", None::<String>)
+    } else {
+        cef
+    };
+    // Debug: extra Chromium switches, space-separated (`--foo --bar=1`), for experiments.
+    let cef = match std::env::var("FLACKLE_CHROMIUM_ARGS") {
+        Ok(args) => args.split_whitespace().fold(cef, |cef, arg| {
+            let arg = arg.trim_start_matches('-');
+            match arg.split_once('=') {
+                Some((k, v)) => cef.command_line_arg(k, Some(v)),
+                None => cef.command_line_arg(arg, None::<String>),
+            }
+        }),
+        Err(_) => cef,
+    };
     // With FLACKLE_DEVTOOLS, log at INFO (includes page console messages) to a file.
     let cef = if devtools {
         let log = std::env::temp_dir().join("flackle-cef.log");
