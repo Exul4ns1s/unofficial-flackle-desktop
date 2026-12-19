@@ -21,13 +21,27 @@ jobs:
 
       - name: Install system dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential curl file wget patchelf \
-            libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
-            libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
+          pkgs="build-essential curl file wget patchelf jq
+            libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev
+            libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad"
+
+          # Third-party sources preinstalled on the runner occasionally break `apt-get update`;
+          # retry, and don't let a broken extra source fail the build.
+          for i in 1 2 3; do
+            sudo apt-get update -o Acquire::Retries=3 && break
+            echo "::warning::apt-get update failed (attempt $i), retrying"
+            sleep 10
+          done
+
+          if ! sudo apt-get install -y --no-install-recommends $pkgs; then
+            for p in $pkgs; do
+              apt-cache show "$p" >/dev/null 2>&1 || echo "::error::apt package not found: $p"
+            done
+            echo "::error::apt-get install failed (see log above)"
+            exit 1
+          fi
 
       - uses: dtolnay/rust-toolchain@stable
 
