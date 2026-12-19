@@ -1,10 +1,9 @@
-name: Build Linux AppImage
+name: Build Linux AppImage (Chromium)
 
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
-  pull_request:
+    branches: [cef]
+    tags: ["v*-chromium"]
   workflow_dispatch:
 
 permissions:
@@ -12,24 +11,19 @@ permissions:
 
 jobs:
   build:
-    name: AppImage
-    # Oldest supported Ubuntu with WebKitGTK 4.1: keeps the glibc requirement low so the
-    # AppImage runs on as many distros as possible.
-    runs-on: ubuntu-22.04
+    name: AppImage (Chromium)
+    # Tauri 3 uses GTK 4 (needs >= 4.14); Ubuntu 22.04 only ships 4.6.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
       - name: Install system dependencies
         run: |
-          pkgs="build-essential curl file wget patchelf jq
-            libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev
-            libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad"
-          # No libgstreamer*-dev: the app doesn't link GStreamer directly, and on the runner
-          # image those pull libunwind-dev, which conflicts with the preinstalled libunwind-14-dev.
+          pkgs="build-essential curl file wget patchelf jq cmake ninja-build pkg-config
+            libgtk-4-dev libgtk-3-dev libssl-dev libxdo-dev libdbus-1-dev
+            libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libgbm1
+            libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libasound2t64 libpango-1.0-0"
 
-          # Third-party sources preinstalled on the runner occasionally break `apt-get update`;
-          # retry, and don't let a broken extra source fail the build.
           for i in 1 2 3; do
             sudo apt-get update -o Acquire::Retries=3 && break
             echo "::warning::apt-get update failed (attempt $i), retrying"
@@ -60,6 +54,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           version="${GITHUB_REF_NAME#v}"
+          version="${version%-chromium}"
           jq --arg v "$version" '.version = $v' tauri.conf.json > tauri.conf.json.tmp
           mv tauri.conf.json.tmp tauri.conf.json
 
@@ -67,18 +62,21 @@ jobs:
         run: cargo test --release --locked
 
       - name: Build AppImage
-        run: npx --yes @tauri-apps/cli@2 build --bundles appimage
+        # CLI major version must match the Tauri crate (3.0.0-alpha.7).
+        run: npx --yes @tauri-apps/cli@3.0.0-alpha.7 build --bundles appimage
 
       - name: Collect packages
         run: |
           mkdir -p dist-packages
-          cp target/release/bundle/appimage/*.AppImage dist-packages/
+          for f in target/release/bundle/appimage/*.AppImage; do
+            cp "$f" "dist-packages/$(basename "$f" | sed 's/^Flackle_/Flackle-Chromium_/')"
+          done
           (cd dist-packages && sha256sum * > SHA256SUMS.txt)
           ls -lh dist-packages
 
       - uses: actions/upload-artifact@v4
         with:
-          name: flackle-linux-${{ github.sha }}
+          name: flackle-linux-chromium-${{ github.sha }}
           path: dist-packages/*
           if-no-files-found: error
 
@@ -86,12 +84,15 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          name: ${{ github.ref_name }} (Chromium edition)
           files: dist-packages/*
-          generate_release_notes: true
           body: |
-            Unofficial Flackle desktop client **for Linux**. Not affiliated with Flackle or Folkward LLC.
+            Unofficial Flackle desktop client **for Linux**, **Chromium edition**. Not affiliated with Flackle or Folkward LLC.
 
-            - **AppImage:** `chmod +x Flackle_*.AppImage && ./Flackle_*.AppImage` (works on any distro, including Arch/CachyOS; if it complains about FUSE, install `fuse2`)
+            **Pick this one if you want voice/video calls and screen share** (Flackle's E2EE calls work).
+            It uses more memory (~700 MB vs ~500 MB for the WebKit edition) and is a much bigger download.
+            See [Choosing an edition](https://github.com/Exul4ns1s/unofficial-flackle-desktop/blob/main/docs/choosing-an-edition.md).
 
-            For global push-to-talk, add yourself to the `input` group and log back in:
-            `sudo usermod -aG input $USER`. See the README for desktop-specific notes.
+            - **Run:** `chmod +x Flackle-Chromium_*.AppImage && ./Flackle-Chromium_*.AppImage` (any distro, including Arch/CachyOS; if it complains about FUSE, install `fuse2`)
+            - **Push-to-talk:** `sudo usermod -aG input $USER`, then log out and back in.
+            - Built on an alpha version of Tauri 3. Report problems in the issues.
