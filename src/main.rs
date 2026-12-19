@@ -215,6 +215,30 @@ fn fix_gtk_dpi() {
     }
 }
 
+/// Memory tuning is on unless FLACKLE_NO_TRIM is set (for comparing).
+fn memory_trim() -> bool {
+    std::env::var_os("FLACKLE_NO_TRIM").is_none()
+}
+
+/// Ask WebKit's web process to free caches and garbage-collect sooner. Must run before the
+/// first webview is created. Thresholds are fractions of the limit; no kill threshold, so
+/// the page is never killed, only trimmed.
+#[cfg(target_os = "linux")]
+fn set_memory_pressure() {
+    if !memory_trim() {
+        return;
+    }
+    let limit_mb: u32 = std::env::var("FLACKLE_MEMORY_LIMIT_MB")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(400);
+    let mut s = webkit2gtk::MemoryPressureSettings::new();
+    s.set_memory_limit(limit_mb);
+    s.set_conservative_threshold(0.5);
+    s.set_strict_threshold(0.75);
+    webkit2gtk::WebsiteDataManager::set_memory_pressure_settings(&mut s);
+}
+
 #[cfg(target_os = "linux")]
 fn tune_webkit(window: &tauri::WebviewWindow) {
     let _ = window.with_webview(|pv| {
@@ -231,6 +255,17 @@ fn tune_webkit(window: &tauri::WebviewWindow) {
             let dev = std::env::var_os("FLACKLE_DEVTOOLS").is_some();
             s.set_enable_developer_extras(dev);
             s.set_enable_write_console_messages_to_stdout(dev);
+            if memory_trim() {
+                // Back/forward page cache: keeps previous pages alive in memory.
+                s.set_enable_page_cache(false);
+            }
+        }
+        if memory_trim() {
+            // Smallest in-memory caches; the default ("web browser") is tuned for tabbed browsing.
+            use webkit2gtk::WebContextExt;
+            if let Some(ctx) = wv.context() {
+                ctx.set_cache_model(webkit2gtk::CacheModel::DocumentViewer);
+            }
         }
         // WebKitGTK denies these by default; the Windows client (WebView2) allows them.
         wv.connect_permission_request(|_, req| {
@@ -293,7 +328,10 @@ fn main() {
                 .build(app)?;
 
             #[cfg(target_os = "linux")]
-            fix_gtk_dpi();
+            {
+                fix_gtk_dpi();
+                set_memory_pressure();
+            }
 
             let nav_handle = handle.clone();
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(std::env::var("FLACKLE_URL").unwrap_or_else(|_| START_URL.into()).parse()?))

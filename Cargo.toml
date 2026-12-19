@@ -23,7 +23,7 @@ evdev = "0.12"
 notify-rust = "4"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 url = "2"
-webkit2gtk = { version = "2.0", features = ["v2_40"] }
+webkit2gtk = { version = "2.0", features = ["v2_40"] } # v2_34+: MemoryPressureSettings
 gtk = "0.18"
 
 [profile.release]
