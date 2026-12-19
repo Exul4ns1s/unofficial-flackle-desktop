@@ -1,7 +1,7 @@
 [package]
 name = "flackle-linux"
 version = "0.1.0"
-description = "Unofficial Linux desktop client for Flackle (mirrors the Windows Tauri client)"
+description = "Unofficial Linux desktop client for Flackle (Chromium/CEF build)"
 edition = "2021"
 
 [[bin]]
@@ -9,22 +9,22 @@ name = "flackle"
 path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "=3.0.0-alpha.5", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "image-png", "custom-protocol"] }
-tauri-plugin-opener = "2"
-tauri-plugin-single-instance = "2"
-tauri-plugin-autostart = "2"
-tauri-plugin-notification = "2"
+tauri = { version = "=3.0.0-alpha.7", features = ["gtk4", "tray-icon", "image-png", "custom-protocol"] }
+tauri-runtime-cef = "=3.0.0-alpha.8"
+cef = "=156.6.1" # same version tauri-runtime-cef pins; used for LogSeverity
+tauri-plugin-opener = "=3.0.0-alpha.3"
+tauri-plugin-single-instance = "=3.0.0-alpha.3"
+tauri-plugin-autostart = "=3.0.0-alpha.3"
+tauri-plugin-notification = "=3.0.0-alpha.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 evdev = "0.12"
 notify-rust = "4"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 url = "2"
-webkit2gtk = { version = "2.0", features = ["v2_40"] }
-gtk = "0.18"
 
 [profile.release]
 lto = "thin"

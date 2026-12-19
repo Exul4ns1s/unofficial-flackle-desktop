@@ -1,6 +1,7 @@
 //! Flackle for Linux.
 //!
-//! Like the official Windows client (a Tauri 2 shell), this opens https://flackle.com in a
+//! Chromium (CEF) build. Like the official Windows client (a Tauri shell over WebView2),
+//! this opens https://flackle.com in a
 //! native window and exposes the same desktop commands under the same names, so the
 //! website's own desktop integration (push-to-talk, notifications, tray, unread badge,
 //! idle status, startup / close-to-tray settings) works unchanged.
@@ -15,16 +16,17 @@ use tauri::image::Image;
 use tauri::ipc::{InvokeBody, Request};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
+use tauri::webview::{PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_opener::OpenerExt as _;
 
 const START_URL: &str = "https://flackle.com/app";
 const TRAY_ID: &str = "flackle-tray";
-/// Honest engine (WebKitGTK) so Cloudflare Turnstile doesn't flag a UA mismatch;
+/// Honest engine (Chromium via CEF) so Cloudflare Turnstile doesn't flag a UA mismatch;
 /// the `FlackleDesktop/1.0` token is what the site uses to recognise the desktop client.
-const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) \
-                          Version/18.0 Safari/605.1.15 FlackleDesktop/1.0";
+const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) \
+                          Chrome/156.0.0.0 Safari/537.36 FlackleDesktop/1.0";
 const CONTROLS_JS: &str = include_str!("titlebar_controls.js");
 
 const BADGES: [&[u8]; 11] = [
@@ -81,7 +83,7 @@ fn raw_arg(req: &Request<'_>, keys: &[&str]) -> Option<Value> {
 #[tauri::command]
 fn get_app_settings(app: AppHandle, store: State<'_, settings::SettingsStore>) -> settings::DesktopSettings {
     let mut s = store.get();
-    if let Ok(enabled) = app.autolaunch().is_enabled() {
+    if let Ok(enabled) = app.autostart().is_enabled() {
         s.open_on_startup = enabled;
     }
     s
@@ -89,7 +91,7 @@ fn get_app_settings(app: AppHandle, store: State<'_, settings::SettingsStore>) -
 
 #[tauri::command]
 fn set_open_on_startup(app: AppHandle, store: State<'_, settings::SettingsStore>, enabled: bool) -> Result<(), String> {
-    let al = app.autolaunch();
+    let al = app.autostart();
     if enabled {
         al.enable().map_err(|e| format!("failed to enable autostart: {e}"))?;
     } else {
@@ -200,55 +202,54 @@ fn nav_allowed(url: &url::Url) -> bool {
     }
 }
 
-/// WebKitGTK derives its device scale from GtkSettings:gtk-xft-dpi. Without an
-/// xsettings/GNOME daemon (e.g. plain Hyprland) that is -1, giving a devicePixelRatio of
-/// -1/96 and a huge negative viewport, so the page renders off-screen.
-#[cfg(target_os = "linux")]
-fn fix_gtk_dpi() {
-    use gtk::prelude::*;
-    if let Some(s) = gtk::Settings::default() {
-        let dpi: i32 = s.property("gtk-xft-dpi");
-        if dpi <= 0 {
-            eprintln!("[gtk] gtk-xft-dpi was {dpi}; forcing 96 DPI");
-            s.set_property("gtk-xft-dpi", 96 * 1024);
+/// Camera and microphone (calls) and notifications are allowed for flackle.com, like WebView2
+/// on Windows. Screen share (`DisplayCapture`) is left to Chromium's own picker: an `Allow`
+/// there would hand over the whole desktop with no picker. Everything else keeps CEF's
+/// default handling.
+fn permission(webview: tauri::Webview, kind: PermissionKind) -> PermissionResponse {
+    let trusted = webview
+        .url()
+        .ok()
+        .map_or(false, |u| u.scheme() == "https" && nav_allowed(&u));
+    match kind {
+        PermissionKind::Camera | PermissionKind::Microphone | PermissionKind::Notifications
+            if trusted =>
+        {
+            PermissionResponse::Allow
         }
+        _ => PermissionResponse::Default,
     }
 }
 
-#[cfg(target_os = "linux")]
-fn tune_webkit(window: &tauri::WebviewWindow) {
-    let _ = window.with_webview(|pv| {
-        use webkit2gtk::glib::prelude::*;
-        use webkit2gtk::{PermissionRequestExt, SettingsExt, WebViewExt};
-        let wv = pv.inner();
-        if let Some(s) = WebViewExt::settings(&wv) {
-            // Voice/video calls and screen share.
-            s.set_enable_webrtc(true);
-            s.set_enable_media_stream(true);
-            s.set_enable_mediasource(true);
-            s.set_media_playback_requires_user_gesture(false);
-            s.set_javascript_can_access_clipboard(true);
-            let dev = std::env::var_os("FLACKLE_DEVTOOLS").is_some();
-            s.set_enable_developer_extras(dev);
-            s.set_enable_write_console_messages_to_stdout(dev);
-        }
-        // WebKitGTK denies these by default; the Windows client (WebView2) allows them.
-        wv.connect_permission_request(|_, req| {
-            let ok = req.is::<webkit2gtk::UserMediaPermissionRequest>()
-                || req.is::<webkit2gtk::DeviceInfoPermissionRequest>()
-                || req.is::<webkit2gtk::NotificationPermissionRequest>();
-            if ok {
-                req.allow();
-            }
-            ok
-        });
-    });
-}
-
+#[tauri_runtime_cef::cef_entry_point]
 fn main() {
     let start_hidden = std::env::args().any(|a| a == "--minimized");
+    let devtools = std::env::var_os("FLACKLE_DEVTOOLS").is_some();
+    let cef = tauri_runtime_cef::Cef::default().devtools(if devtools {
+        tauri_runtime_cef::DevToolsPolicy::Allowed
+    } else {
+        tauri_runtime_cef::DevToolsPolicy::Disallowed
+    });
+    // With FLACKLE_DEVTOOLS, log at INFO (includes page console messages) to a file.
+    let cef = if devtools {
+        let log = std::env::temp_dir().join("flackle-cef.log");
+        eprintln!("[cef] logging to {}", log.display());
+        cef.log_severity(cef::LogSeverity::INFO).log_file(log)
+    } else {
+        cef
+    };
+    // Debug only: Chrome DevTools Protocol on localhost. Unauthenticated, reachable by any local
+    // process, so it is off unless FLACKLE_DEBUG_PORT is set.
+    let cef = match std::env::var("FLACKLE_DEBUG_PORT").ok().and_then(|p| p.parse().ok()) {
+        Some(port) => cef.remote_debugging(tauri_runtime_cef::RemoteDebugging::Port {
+            port,
+            allowed_origins: vec![],
+        }),
+        None => cef,
+    };
 
     tauri::Builder::default()
+        .runtime(cef)
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| show_main(app)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
@@ -292,9 +293,6 @@ fn main() {
                 })
                 .build(app)?;
 
-            #[cfg(target_os = "linux")]
-            fix_gtk_dpi();
-
             let nav_handle = handle.clone();
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(std::env::var("FLACKLE_URL").unwrap_or_else(|_| START_URL.into()).parse()?))
                 .title("Flackle")
@@ -303,8 +301,24 @@ fn main() {
                 .decorations(false)
                 .visible(!start_hidden)
                 .user_agent(USER_AGENT)
-                .initialization_script(CONTROLS_JS)
-                .initialization_script(if std::env::var_os("FLACKLE_DEVTOOLS").is_some() { include_str!("debug_probe.js") } else { "" })
+                .on_permission_request(permission)
+                .devtools(std::env::var_os("FLACKLE_DEVTOOLS").is_some())
+                // Injected after each page load with eval() rather than as a document-start
+                // initialization script: on CEF, flackle.com's strict CSP keeps the latter from
+                // running. Both scripts are idempotent.
+                .on_page_load(move |w, payload| {
+                    if devtools {
+                        eprintln!("[debug] page load {:?} {}", payload.event(), payload.url());
+                    }
+                    if payload.event() == tauri::webview::PageLoadEvent::Finished
+                        && payload.url().host_str().map_or(false, |h| h == "flackle.com" || h.ends_with(".flackle.com"))
+                    {
+                        let _ = w.eval(CONTROLS_JS);
+                        if devtools {
+                            let _ = w.eval(include_str!("debug_probe.js"));
+                        }
+                    }
+                })
                 .on_navigation(move |url| {
                     if nav_allowed(url) {
                         return true;
@@ -315,8 +329,6 @@ fn main() {
                     false
                 })
                 .build()?;
-            #[cfg(target_os = "linux")]
-            tune_webkit(&window);
 
             let close_handle = handle.clone();
             window.on_window_event(move |ev| {

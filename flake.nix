@@ -48,12 +48,32 @@
         '';
       };
 
-      devShells.${system}.default = pkgs.mkShell {
+      devShells.${system} = {
+      default = pkgs.mkShell {
         nativeBuildInputs = with pkgs; [ pkg-config cargo rustc rustfmt clippy ];
         buildInputs = runtimeLibs ++ gst;
         LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [ pkgs.libayatana-appindicator ];
         GIO_MODULE_DIR = "${pkgs.glib-networking}/lib/gio/modules/";
         GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" gst;
+      };
+
+      # Chromium (CEF) build. cef-dll-sys downloads the prebuilt CEF distribution at build
+      # time; these are the system libraries libcef.so links against.
+      cef =
+        let
+          cefLibs = with pkgs; [
+            glib gtk4 gtk3 pango cairo gdk-pixbuf atk at-spi2-atk at-spi2-core
+            nss nspr cups dbus expat alsa-lib libdrm mesa libgbm libGL vulkan-loader
+            libxkbcommon wayland pipewire libpulseaudio systemd fontconfig freetype
+            libx11 libxcomposite libxdamage libxext libxfixes
+            libxrandr libxcb libxshmfence libva openssl
+          ];
+        in
+        pkgs.mkShell {
+          nativeBuildInputs = with pkgs; [ pkg-config cargo rustc rustfmt clippy cmake ninja python3 ];
+          buildInputs = cefLibs;
+          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath cefLibs;
+        };
       };
     };
 }

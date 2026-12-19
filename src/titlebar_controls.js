@@ -49,9 +49,17 @@
     }).observe(document.body, { childList: true });
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', start);
-  } else {
-    start();
+  // Chromium runs injected scripts at document start, possibly before <body> exists.
+  function whenBodyReady() {
+    if (document.body) {
+      start();
+    } else {
+      document.addEventListener('DOMContentLoaded', whenBodyReady, { once: true });
+    }
+  }
+  try {
+    whenBodyReady();
+  } catch (e) {
+    console.error('[flackle-linux] title bar controls failed:', e);
   }
 })();
