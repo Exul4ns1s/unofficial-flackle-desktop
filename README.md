@@ -6,6 +6,10 @@ A desktop client for [Flackle](https://flackle.com) **made specifically for Linu
 Rust with [Tauri 2](https://tauri.app). It doesn't support Windows or macOS; on those, use the
 official Flackle app. It isn't affiliated with or endorsed by Flackle or Folkward LLC.
 
+> **To the Flackle developers:** if you'd like this project changed or taken down, just reach
+> out and I'll happily do it, no questions asked. You can contact me at **@exulansis** on
+> Flackle or **1_2.2_1** on Discord.
+
 > **Tested on:** NixOS with Hyprland (Wayland). Other desktops and distros should work but
 > haven't been tested. See [Linux compatibility](#linux-compatibility) for what to expect on yours.
 
