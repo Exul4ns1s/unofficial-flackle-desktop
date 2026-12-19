@@ -1,4 +1,4 @@
-name: Build Linux packages
+name: Build Linux AppImage
 
 on:
   push:
@@ -12,9 +12,9 @@ permissions:
 
 jobs:
   build:
-    name: AppImage + deb
+    name: AppImage
     # Oldest supported Ubuntu with WebKitGTK 4.1: keeps the glibc requirement low so the
-    # AppImage and .deb run on as many distros as possible.
+    # AppImage runs on as many distros as possible.
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -66,13 +66,12 @@ jobs:
       - name: Run tests
         run: cargo test --release --locked
 
-      - name: Build AppImage and deb
-        run: npx --yes @tauri-apps/cli@2 build --bundles deb,appimage
+      - name: Build AppImage
+        run: npx --yes @tauri-apps/cli@2 build --bundles appimage
 
       - name: Collect packages
         run: |
           mkdir -p dist-packages
-          cp target/release/bundle/deb/*.deb dist-packages/
           cp target/release/bundle/appimage/*.AppImage dist-packages/
           (cd dist-packages && sha256sum * > SHA256SUMS.txt)
           ls -lh dist-packages
@@ -92,8 +91,7 @@ jobs:
           body: |
             Unofficial Flackle desktop client **for Linux**. Not affiliated with Flackle or Folkward LLC.
 
-            - **AppImage:** `chmod +x Flackle_*.AppImage && ./Flackle_*.AppImage`
-            - **Debian/Ubuntu (22.04+):** `sudo apt install ./Flackle_*.deb`
+            - **AppImage:** `chmod +x Flackle_*.AppImage && ./Flackle_*.AppImage` (works on any distro, including Arch/CachyOS; if it complains about FUSE, install `fuse2`)
 
             For global push-to-talk, add yourself to the `input` group and log back in:
             `sudo usermod -aG input $USER`. See the README for desktop-specific notes.

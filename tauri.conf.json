@@ -16,7 +16,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["deb", "appimage"],
+    "targets": ["appimage"],
     "icon": ["icons/badges/icon-0.png"],
     "category": "SocialNetworking",
     "shortDescription": "Unofficial Flackle desktop client for Linux",
